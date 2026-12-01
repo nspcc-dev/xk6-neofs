@@ -10,6 +10,7 @@ This document outlines major changes between releases.
 - gRPC HEAD, DELETE and LIST had no deadline and could hold a VU for the rest of a test; the stream timeout now bounds them, and the dial timeout the request that opens the session (#191)
 
 ### Changed
+- Preset generation rewritten in k6 JS reusing datagen for unique object payloads, replacing Python preset scripts (#187)
 
 ### Updated
 
