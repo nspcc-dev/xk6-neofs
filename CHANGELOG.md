@@ -9,6 +9,7 @@ This document outlines major changes between releases.
 ### Fixed
 
 ### Changed
+- Preset generation rewritten in k6 JS reusing datagen for unique object payloads, replacing Python preset scripts (#187)
 
 ### Updated
 
