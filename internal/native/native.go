@@ -3,7 +3,6 @@ package native
 import (
 	"crypto/ecdsa"
 	"fmt"
-	"math"
 	"time"
 
 	"github.com/nspcc-dev/neo-go/pkg/crypto/keys"
@@ -127,13 +126,17 @@ func (n *Native) Connect(endpoint, hexPrivateKey string, dialTimeout, streamTime
 		return nil, fmt.Errorf("dial endpoint: %w", err)
 	}
 
-	// generate session token
-	exp := uint64(math.MaxUint64)
-	var prmSessionCreate client.PrmSessionCreate
-	prmSessionCreate.SetExp(exp)
-	sessionResp, err := cli.SessionCreate(n.vu.Context(), signer, prmSessionCreate)
+	ctx := n.vu.Context()
+	_, epoch, err := parseNetworkInfo(ctx, cli)
 	if err != nil {
-		return nil, fmt.Errorf("dial endpoint: %w", err)
+		return nil, fmt.Errorf("get network info: %w", err)
+	}
+
+	var prmSessionCreate client.PrmSessionCreate
+	prmSessionCreate.SetExp(epoch + sessionKeyLifetimeEpochs)
+	sessionResp, err := cli.SessionCreate(ctx, signer, prmSessionCreate)
+	if err != nil {
+		return nil, fmt.Errorf("create session key: %w", err)
 	}
 
 	var key neofsecdsa.PublicKey
@@ -167,6 +170,8 @@ var sessionVerbs = []session.Verb{
 }
 
 const (
+	// sessionKeyLifetimeEpochs leaves headroom below the node's 720-epoch limit.
+	sessionKeyLifetimeEpochs = 700
 	// sessionLifetime is how long the session token is valid: longer than
 	// any test runs.
 	sessionLifetime = 10 * 365 * 24 * time.Hour

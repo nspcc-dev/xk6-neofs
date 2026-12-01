@@ -26,7 +26,7 @@ $ make install_preset
 $ source .venv/bin/activate
 ```
 
-`preset_s3.py` uses boto3 with the same credentials as AWS CLI (`aws configure`). `preset_grpc.py` uploads objects over gRPC from Python; `neofs-cli` is still used to create containers.
+`preset_s3.py` uses boto3 with the same credentials as AWS CLI (`aws configure`). `preset_grpc.py` uploads objects over gRPC from Python. It uses `neofs-cli` to create containers and read the current epoch for session creation. The CLI is required even with `--update`.
 
 ## gRPC
 
