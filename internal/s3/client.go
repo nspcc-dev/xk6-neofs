@@ -59,6 +59,11 @@ type (
 		Error   string
 	}
 
+	PutBucketVersioningResponse struct {
+		Success bool
+		Error   string
+	}
+
 	VerifyHashResponse struct {
 		Success bool
 		Error   string
@@ -252,4 +257,32 @@ func (c *Client) CreateBucket(bucket string, params map[string]string) CreateBuc
 
 	req.Done(c.metrics.createBucketDuration)
 	return CreateBucketResponse{Success: true}
+}
+
+// PutBucketVersioning sets the bucket versioning status ("Enabled" or "Suspended").
+func (c *Client) PutBucketVersioning(bucket, status string) PutBucketVersioningResponse {
+	var versioningStatus types.BucketVersioningStatus
+	switch types.BucketVersioningStatus(status) {
+	case types.BucketVersioningStatusEnabled:
+		versioningStatus = types.BucketVersioningStatusEnabled
+	case types.BucketVersioningStatusSuspended:
+		versioningStatus = types.BucketVersioningStatusSuspended
+	default:
+		return PutBucketVersioningResponse{
+			Success: false,
+			Error:   fmt.Sprintf("invalid versioning status %q: expected %q or %q", status, types.BucketVersioningStatusEnabled, types.BucketVersioningStatusSuspended),
+		}
+	}
+
+	_, err := c.cli.PutBucketVersioning(c.vu.Context(), &s3.PutBucketVersioningInput{
+		Bucket: aws.String(bucket),
+		VersioningConfiguration: &types.VersioningConfiguration{
+			Status: versioningStatus,
+		},
+	})
+	if err != nil {
+		return PutBucketVersioningResponse{Success: false, Error: err.Error()}
+	}
+
+	return PutBucketVersioningResponse{Success: true}
 }
