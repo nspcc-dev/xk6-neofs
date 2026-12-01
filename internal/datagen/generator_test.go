@@ -1,6 +1,7 @@
 package datagen
 
 import (
+	"sync"
 	"testing"
 
 	"github.com/grafana/sobek"
@@ -25,6 +26,11 @@ func TestGenerator(t *testing.T) {
 		g := NewGenerator(vu, size)
 		slice := g.nextSlice()
 		require.Len(t, slice, size)
+		require.Nil(t, g.buf)
+
+		resp := g.GenPayload(true)
+		require.Empty(t, resp.Payload.Bytes())
+		require.Equal(t, "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", resp.Hash)
 	})
 
 	t.Run("creates slice of specified size", func(t *testing.T) {
@@ -53,5 +59,32 @@ func TestGenerator(t *testing.T) {
 		// unique slice - not the same as in the beginning
 		sliceAfterTail := g.nextSlice()
 		assert.NotEqual(t, initialSlice, sliceAfterTail)
+	})
+
+	t.Run("separate generators produce distinct initial slices", func(t *testing.T) {
+		const count = 64
+		start := make(chan struct{})
+		slices := make([][]byte, count)
+
+		var wg sync.WaitGroup
+		for i := range count {
+			wg.Add(1)
+			go func(idx int) {
+				defer wg.Done()
+				g := NewGenerator(nil, 32)
+				<-start
+				slices[idx] = g.nextSlice()
+			}(i)
+		}
+		close(start)
+		wg.Wait()
+
+		seen := make(map[string]struct{}, count)
+		for _, s := range slices {
+			require.Len(t, s, 32)
+			key := string(s)
+			require.NotContains(t, seen, key)
+			seen[key] = struct{}{}
+		}
 	})
 }

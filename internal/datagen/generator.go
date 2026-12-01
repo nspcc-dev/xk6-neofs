@@ -1,11 +1,10 @@
 package datagen
 
 import (
+	crand "crypto/rand"
 	"crypto/sha256"
-	"encoding/binary"
 	"encoding/hex"
 	"math/rand/v2"
-	"time"
 
 	"github.com/grafana/sobek"
 	"go.k6.io/k6/js/modules"
@@ -57,12 +56,18 @@ func (g *Generator) GenPayload(calcHash bool) GenPayloadResponse {
 }
 
 func (g *Generator) nextSlice() []byte {
+	if g.size == 0 {
+		return nil
+	}
+
 	if g.buf == nil {
 		// Allocate buffer with extra tail for sliding and populate it with random bytes
 		g.buf = make([]byte, g.size+TailSize)
 
 		var seed [32]byte
-		binary.LittleEndian.PutUint64(seed[:], uint64(time.Now().UnixNano()))
+		if _, err := crand.Read(seed[:]); err != nil {
+			panic(err)
+		}
 		chaCha8 := rand.NewChaCha8(seed)
 
 		//nolint:staticcheck
