@@ -4,6 +4,7 @@ import threading
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from subprocess import run
 from time import sleep
 
 import base58
@@ -34,7 +35,7 @@ MAX_RETRIES = 5
 DELAY_AFTER_FAILURE = 1
 API_VERSION_MAJOR = 2
 API_VERSION_MINOR = 25
-SESSION_EXPIRATION = 2**63 - 1
+SESSION_LIFETIME_EPOCHS = 700  # Leave headroom below the node's 720-epoch limit.
 
 _channels = {}
 _channel_lock = threading.Lock()
@@ -189,10 +190,25 @@ def _api_version():
     return _API_VERSION
 
 
+def _current_epoch(endpoint):
+    result = run(
+        ["neofs-cli", "netmap", "netinfo", "--rpc-endpoint", endpoint, "--timeout", "10s"],
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode:
+        detail = result.stderr.strip() or result.stdout.strip()
+        raise RuntimeError(f"netinfo from {endpoint} failed (exit {result.returncode}): {detail}")
+    for line in result.stdout.splitlines():
+        if line.startswith("Epoch: "):
+            return int(line.removeprefix("Epoch: "))
+    raise RuntimeError(f"missing current epoch in network info from {endpoint}")
+
+
 def _create_session(endpoint, keys):
     request = session_service_pb2.CreateRequest()
     request.body.owner_id.CopyFrom(keys["owner_id"])
-    request.body.expiration = SESSION_EXPIRATION
+    request.body.expiration = _current_epoch(endpoint) + SESSION_LIFETIME_EPOCHS
 
     meta_header = session_types_pb2.RequestMetaHeader()
     meta_header.version.CopyFrom(_api_version())
