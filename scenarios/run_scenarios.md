@@ -19,14 +19,15 @@ Scenarios `grpc.js`, `http.js` and `s3.js` support the following options:
 
 Examples of how to use these options are provided below for each scenario.
 
-Preset scripts (`preset_s3.py`, `preset_grpc.py`) need Python dependencies from `scenarios/preset/requirements.txt`. Install them into `.venv` with:
+Preset scenarios (`scenarios/preset/preset_s3.js` and `scenarios/preset/preset_grpc.js`) run directly with `./xk6-neofs run` and generate unique object payloads via `k6/x/neofs/datagen`. `preset_s3.js` reads the same AWS credentials as AWS CLI (`aws configure` or `AWS_*` environment variables).
 
-```shell
-$ make install_preset
-$ source .venv/bin/activate
-```
-
-`preset_s3.py` uses boto3 with the same credentials as AWS CLI (`aws configure`). `preset_grpc.py` uploads objects over gRPC from Python; `neofs-cli` is still used to create containers.
+Common preset options:
+  * `SIZE` - uploaded object size in KiB (`>= 0`).
+  * `PRELOAD_OBJ` - number of objects to preload per container/bucket (`>= 0`).
+  * `OUT` - output JSON file path.
+  * `WORKERS` - number of concurrent VUs (default: `50`).
+  * `UPDATE` - `true`/`false` (default: `false`). When `true`, reuses existing `containers`/`buckets` from `OUT` instead of creating new ones.
+  * `MAX_DURATION` - maximum preset run duration (default: `24h`).
 
 ## gRPC
 
@@ -35,11 +36,18 @@ $ source .venv/bin/activate
 The tests will use all pre-created containers for PUT operations and all pre-created objects for READ operations.
 
 ```shell
-$ python ./scenarios/preset/preset_grpc.py --size 1024 --containers 1 --out grpc.json --endpoint host1:8080,host2:8080 --preload_obj 500 --policy "REP 2 IN X CBF 1 SELECT 2 FROM * AS X" 
+$ ./xk6-neofs run -e SIZE=1024 -e CONTAINERS=1 -e OUT=grpc.json -e GRPC_ENDPOINTS=host1:8080,host2:8080 -e PRELOAD_OBJ=500 -e POLICY="REP 2 IN X CBF 1 SELECT 2 FROM * AS X" -e WALLET=./wallet.json -e WALLET_CONFIG=./config.yml scenarios/preset/preset_grpc.js
 ```
-  * `--endpoint` - NeoFS gRPC endpoints in `host:port` form. Comma-separated list spreads container creates and object puts across nodes.
-  * `--policy` - container policy. If parameter is omitted, the default value is "REP 1 IN X CBF 1 SELECT 1 FROM * AS X".
-  * `--update` - container id. Specify the existing container id, if parameter is omitted the new container will be created.
+  * `GRPC_ENDPOINTS` - NeoFS gRPC endpoints in `host:port` form. Comma-separated list spreads container creates and object puts across nodes.
+  * `CONTAINERS` - number of containers to create (ignored when `UPDATE=true`).
+  * `POLICY` - container placement policy (default: `"REP 2 IN X CBF 2 SELECT 2 FROM * AS X"`).
+  * `WALLET` - path to a NEP-6 wallet file.
+  * `WALLET_CONFIG` - path to a `neofs-cli` YAML config file (`password`, optional `address`).
+  * `WALLET_PASSWORD` - wallet password (overrides `WALLET_CONFIG`).
+  * `WALLET_ADDRESS` - account address inside the wallet (overrides `WALLET_CONFIG`).
+  * `PRIVATE_KEY` - hex-encoded private key (alternative to `WALLET`).
+  * `DIAL_TIMEOUT` - timeout to connect to a node in seconds (default: `5`).
+  * `STREAM_TIMEOUT` - stream timeout in seconds (default: `60`).
 2. Execute scenario with options:
 
 ```shell
@@ -65,7 +73,7 @@ Options (in addition to the common options):
 
 There is no dedicated script to preset HTTP scenario, so we use the same script as for gRPC:
 ```shell
-$ python ./scenarios/preset/preset_grpc.py --size 1024 --containers 1 --out grpc.json --endpoint host1:8080,host2:8080 --preload_obj 500
+$ ./xk6-neofs run -e SIZE=1024 -e CONTAINERS=1 -e OUT=grpc.json -e GRPC_ENDPOINTS=host1:8080,host2:8080 -e PRELOAD_OBJ=500 -e WALLET=./wallet.json -e WALLET_CONFIG=./config.yml scenarios/preset/preset_grpc.js
 ```
 
 2. Execute scenario with options:
@@ -100,10 +108,14 @@ Run `aws configure`.
 The tests will use all pre-created buckets for PUT operations and all pre-created objects for READ operations.
 
 ```shell
-$ python ./scenarios/preset/preset_s3.py --size 1024 --buckets 1 --out s3_1024kb.json --endpoint host1:8084,host2:8084 --preload_obj 500 --location load-1-4
+$ ./xk6-neofs run -e SIZE=1024 -e BUCKETS=1 -e OUT=s3_1024kb.json -e S3_ENDPOINTS=host1:8084,host2:8084 -e PRELOAD_OBJ=500 -e LOCATION=load-1-4 scenarios/preset/preset_s3.js
 ```
-  * `--endpoint` - S3 gateway addresses. Comma-separated list spreads bucket creates and object puts across gateways.
-  * '--location' - specify the name of container policy (from policy.json file). It's important to run 'aws configure' each time when the policy file has been changed to pick up the latest policies. boto3 reads the same AWS credentials.
+  * `S3_ENDPOINTS` - S3 gateway addresses (`host:port` or `http(s)://host:port`). Comma-separated list spreads bucket creates and object puts across gateways.
+  * `BUCKETS` - number of buckets to create (ignored when `UPDATE=true`).
+  * `LOCATION` - container policy name (from `policy.json`). Re-run `aws configure` if the policy file changes.
+  * `VERSIONING` - `true`/`false` (default: `false`). Enables bucket versioning when `true`.
+  * `NO_VERIFY_SSL` - `true`/`false` (default: `true`). Skips TLS certificate verification when `true`.
+  * `S3_TIMEOUT` - HTTP client request timeout duration (default: `120s`).
 
 3. Execute scenario with options:
 
