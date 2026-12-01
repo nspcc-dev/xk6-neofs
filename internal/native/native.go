@@ -4,6 +4,7 @@ import (
 	"crypto/ecdsa"
 	"fmt"
 	"math"
+	"sync"
 	"time"
 
 	"github.com/nspcc-dev/neo-go/pkg/crypto/keys"
@@ -18,11 +19,15 @@ import (
 
 // RootModule is the global module object type. It is instantiated once per test
 // run and will be used to create k6/x/neofs/native module instances for each VU.
-type RootModule struct{}
+type RootModule struct {
+	walletMu   sync.Mutex
+	walletKeys map[walletCacheKey]string
+}
 
 // Native represents an instance of the module for every VU.
 type Native struct {
 	vu      modules.VU
+	root    *RootModule
 	metrics *metricSet
 }
 
@@ -78,6 +83,7 @@ func init() {
 func (r *RootModule) NewModuleInstance(vu modules.VU) modules.Instance {
 	return &Native{
 		vu:      vu,
+		root:    r,
 		metrics: newMetricSet(vu.InitEnv().Registry),
 	}
 }
