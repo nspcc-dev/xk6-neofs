@@ -9,7 +9,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.107.3
 	github.com/grafana/sobek v0.0.0-20260619084854-f843f46048fd
 	github.com/nspcc-dev/neo-go v0.123.0
-	github.com/nspcc-dev/neofs-sdk-go v1.0.0-rc.22
+	github.com/nspcc-dev/neofs-sdk-go v1.0.0-rc.25
 	github.com/stretchr/testify v1.12.1
 	go.etcd.io/bbolt v1.5.0
 	go.k6.io/k6 v1.8.0
