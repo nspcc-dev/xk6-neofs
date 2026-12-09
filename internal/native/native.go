@@ -1,6 +1,7 @@
 package native
 
 import (
+	"context"
 	"crypto/ecdsa"
 	"fmt"
 	"time"
@@ -33,32 +34,30 @@ type metricSet struct {
 	objListTotal, objListFails, objListDuration          *metrics.Metric
 	objDeleteTotal, objDeleteFails, objDeleteDuration    *metrics.Metric
 	cnrPutTotal, cnrPutFails, cnrPutDuration             *metrics.Metric
-	objSearchDurationRelative                            *metrics.Metric
 }
 
 func newMetricSet(registry *metrics.Registry) *metricSet {
 	return &metricSet{
-		objPutTotal:               registry.MustNewMetric("neofs_obj_put_total", metrics.Counter),
-		objPutFails:               registry.MustNewMetric("neofs_obj_put_fails", metrics.Counter),
-		objPutDuration:            registry.MustNewMetric("neofs_obj_put_duration", metrics.Trend, metrics.Time),
-		objGetTotal:               registry.MustNewMetric("neofs_obj_get_total", metrics.Counter),
-		objGetFails:               registry.MustNewMetric("neofs_obj_get_fails", metrics.Counter),
-		objGetDuration:            registry.MustNewMetric("neofs_obj_get_duration", metrics.Trend, metrics.Time),
-		objGetTTFB:                registry.MustNewMetric("neofs_obj_get_ttfb", metrics.Trend, metrics.Time),
-		objGetTTFBBody:            registry.MustNewMetric("neofs_obj_get_ttfb_body", metrics.Trend, metrics.Time),
-		objHeadTotal:              registry.MustNewMetric("neofs_obj_head_total", metrics.Counter),
-		objHeadFails:              registry.MustNewMetric("neofs_obj_head_fails", metrics.Counter),
-		objHeadDuration:           registry.MustNewMetric("neofs_obj_head_duration", metrics.Trend, metrics.Time),
-		objListTotal:              registry.MustNewMetric("neofs_obj_list_total", metrics.Counter),
-		objListFails:              registry.MustNewMetric("neofs_obj_list_fails", metrics.Counter),
-		objListDuration:           registry.MustNewMetric("neofs_obj_list_duration", metrics.Trend, metrics.Time),
-		objDeleteTotal:            registry.MustNewMetric("neofs_obj_delete_total", metrics.Counter),
-		objDeleteFails:            registry.MustNewMetric("neofs_obj_delete_fails", metrics.Counter),
-		objDeleteDuration:         registry.MustNewMetric("neofs_obj_delete_duration", metrics.Trend, metrics.Time),
-		cnrPutTotal:               registry.MustNewMetric("neofs_cnr_put_total", metrics.Counter),
-		cnrPutFails:               registry.MustNewMetric("neofs_cnr_put_fails", metrics.Counter),
-		cnrPutDuration:            registry.MustNewMetric("neofs_cnr_put_duration", metrics.Trend, metrics.Time),
-		objSearchDurationRelative: registry.MustNewMetric("neofs_search_duration_relative", metrics.Trend, metrics.Time),
+		objPutTotal:       registry.MustNewMetric("neofs_obj_put_total", metrics.Counter),
+		objPutFails:       registry.MustNewMetric("neofs_obj_put_fails", metrics.Counter),
+		objPutDuration:    registry.MustNewMetric("neofs_obj_put_duration", metrics.Trend, metrics.Time),
+		objGetTotal:       registry.MustNewMetric("neofs_obj_get_total", metrics.Counter),
+		objGetFails:       registry.MustNewMetric("neofs_obj_get_fails", metrics.Counter),
+		objGetDuration:    registry.MustNewMetric("neofs_obj_get_duration", metrics.Trend, metrics.Time),
+		objGetTTFB:        registry.MustNewMetric("neofs_obj_get_ttfb", metrics.Trend, metrics.Time),
+		objGetTTFBBody:    registry.MustNewMetric("neofs_obj_get_ttfb_body", metrics.Trend, metrics.Time),
+		objHeadTotal:      registry.MustNewMetric("neofs_obj_head_total", metrics.Counter),
+		objHeadFails:      registry.MustNewMetric("neofs_obj_head_fails", metrics.Counter),
+		objHeadDuration:   registry.MustNewMetric("neofs_obj_head_duration", metrics.Trend, metrics.Time),
+		objListTotal:      registry.MustNewMetric("neofs_obj_list_total", metrics.Counter),
+		objListFails:      registry.MustNewMetric("neofs_obj_list_fails", metrics.Counter),
+		objListDuration:   registry.MustNewMetric("neofs_obj_list_duration", metrics.Trend, metrics.Time),
+		objDeleteTotal:    registry.MustNewMetric("neofs_obj_delete_total", metrics.Counter),
+		objDeleteFails:    registry.MustNewMetric("neofs_obj_delete_fails", metrics.Counter),
+		objDeleteDuration: registry.MustNewMetric("neofs_obj_delete_duration", metrics.Trend, metrics.Time),
+		cnrPutTotal:       registry.MustNewMetric("neofs_cnr_put_total", metrics.Counter),
+		cnrPutFails:       registry.MustNewMetric("neofs_cnr_put_fails", metrics.Counter),
+		cnrPutDuration:    registry.MustNewMetric("neofs_cnr_put_duration", metrics.Trend, metrics.Time),
 	}
 }
 
@@ -102,31 +101,32 @@ func (n *Native) Connect(endpoint, hexPrivateKey string, dialTimeout, streamTime
 		return nil, fmt.Errorf("invalid key: %w", err)
 	}
 
-	signer := user.NewAutoIDSignerRFC6979(pk.PrivateKey)
+	var (
+		cancel  func()
+		ctx     = n.vu.Context()
+		prmInit client.PrmInit
+		signer  = user.NewAutoIDSignerRFC6979(pk.PrivateKey)
+	)
 
-	var prmInit client.PrmInit
+	if dialTimeout > 0 {
+		ctx, cancel = context.WithTimeout(ctx, time.Duration(dialTimeout)*time.Second)
+		defer cancel()
+	}
+
+	if streamTimeout > 0 {
+		prmInit.SetStreamTimeout(time.Duration(streamTimeout) * time.Second)
+	}
+
 	cli, err = client.New(prmInit)
 	if err != nil {
 		return nil, fmt.Errorf("client creation: %w", err)
 	}
 
-	var prmDial client.PrmDial
-	prmDial.SetServerURI(endpoint)
-
-	if dialTimeout > 0 {
-		prmDial.SetTimeout(time.Duration(dialTimeout) * time.Second)
-	}
-
-	if streamTimeout > 0 {
-		prmDial.SetStreamTimeout(time.Duration(streamTimeout) * time.Second)
-	}
-
-	err = cli.Dial(prmDial)
+	err = cli.DialEndpoint(ctx, endpoint)
 	if err != nil {
 		return nil, fmt.Errorf("dial endpoint: %w", err)
 	}
 
-	ctx := n.vu.Context()
 	_, epoch, err := parseNetworkInfo(ctx, cli)
 	if err != nil {
 		return nil, fmt.Errorf("get network info: %w", err)
