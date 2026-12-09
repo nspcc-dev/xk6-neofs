@@ -5,17 +5,27 @@ This document outlines major changes between releases.
 ## [Unreleased]
 
 ### Added
+
+### Fixed
+
+### Changed
+
+### Updated
+
+## [0.4.0] - 2026-12-09
+
+### Added
 - STAT (HEAD) operations and STATERS in S3 and gRPC scenarios (#178)
 - LIST operations and LISTERS in S3 and gRPC scenarios (#178)
 - Time to first byte of GET responses as neofs_obj_get_ttfb and aws_obj_get_ttfb (#179)
 - Time to first payload byte of GET responses as neofs_obj_get_ttfb_body and aws_obj_get_ttfb_body (#179)
 
 ### Fixed
-- Random bucket selection in S3 and gRPC scenarios (#172)
+- Random and round-robin bucket selection in S3 and gRPC scenarios (#163, #166, #171, #172)
 - Thresholds on the extension's metrics, which were not registered in k6 (#180)
 - data_sent and data_received were not seen by k6 outputs and raced with k6 (#180)
 - S3 GET reported success when reading the body failed, and did not close it (#181)
-- The gRPC preset and load client requested session expirations above the storage node's limit (#193)
+- The gRPC preset and load client requested session expirations above the 0.59.0 storage node's limit (#193)
 
 ### Changed
 - ENDPOINT_SELECTION=random selects an endpoint for each request in S3 and gRPC scenarios (#164)
@@ -25,6 +35,7 @@ This document outlines major changes between releases.
 - gRPC requests go within one session token v2 for all operations and containers instead of a v1 token signed for every request (#186)
 
 ### Updated
+- NeoFS SDK to RC25 (#195)
 
 ## [0.3.0] - 2026-09-09
 
@@ -123,4 +134,5 @@ Please refer to [GitHub releases](https://github.com/nspcc-dev/xk6-neofs/release
 [0.2.0]: https://github.com/nspcc-dev/xk6-neofs/compare/v0.1.2...v0.2.0
 [0.2.1]: https://github.com/nspcc-dev/xk6-neofs/compare/v0.2.0...v0.2.1
 [0.3.0]: https://github.com/nspcc-dev/xk6-neofs/compare/v0.2.1...v0.3.0
-[Unreleased]: https://github.com/nspcc-dev/xk6-neofs/compare/v0.3.0...master
+[0.4.0]: https://github.com/nspcc-dev/xk6-neofs/compare/v0.3.0...v0.4.0
+[Unreleased]: https://github.com/nspcc-dev/xk6-neofs/compare/v0.4.0...master
