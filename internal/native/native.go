@@ -1,6 +1,7 @@
 package native
 
 import (
+	"context"
 	"crypto/ecdsa"
 	"fmt"
 	"time"
@@ -100,31 +101,32 @@ func (n *Native) Connect(endpoint, hexPrivateKey string, dialTimeout, streamTime
 		return nil, fmt.Errorf("invalid key: %w", err)
 	}
 
-	signer := user.NewAutoIDSignerRFC6979(pk.PrivateKey)
+	var (
+		cancel  func()
+		ctx     = n.vu.Context()
+		prmInit client.PrmInit
+		signer  = user.NewAutoIDSignerRFC6979(pk.PrivateKey)
+	)
 
-	var prmInit client.PrmInit
+	if dialTimeout > 0 {
+		ctx, cancel = context.WithTimeout(ctx, time.Duration(dialTimeout)*time.Second)
+		defer cancel()
+	}
+
+	if streamTimeout > 0 {
+		prmInit.SetStreamTimeout(time.Duration(streamTimeout) * time.Second)
+	}
+
 	cli, err = client.New(prmInit)
 	if err != nil {
 		return nil, fmt.Errorf("client creation: %w", err)
 	}
 
-	var prmDial client.PrmDial
-	prmDial.SetServerURI(endpoint)
-
-	if dialTimeout > 0 {
-		prmDial.SetTimeout(time.Duration(dialTimeout) * time.Second)
-	}
-
-	if streamTimeout > 0 {
-		prmDial.SetStreamTimeout(time.Duration(streamTimeout) * time.Second)
-	}
-
-	err = cli.Dial(prmDial)
+	err = cli.DialEndpoint(ctx, endpoint)
 	if err != nil {
 		return nil, fmt.Errorf("dial endpoint: %w", err)
 	}
 
-	ctx := n.vu.Context()
 	_, epoch, err := parseNetworkInfo(ctx, cli)
 	if err != nil {
 		return nil, fmt.Errorf("get network info: %w", err)
