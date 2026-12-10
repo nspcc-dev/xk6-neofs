@@ -424,3 +424,62 @@ func TestHeadReportsFailure(t *testing.T) {
 
 	requireSamples(t, samples, "aws_obj_head_total", "aws_obj_head_fails")
 }
+
+func TestPutBucketVersioning(t *testing.T) {
+	for _, status := range []string{"Enabled", "Suspended"} {
+		t.Run(status, func(t *testing.T) {
+			var (
+				gotMethod string
+				gotPath   string
+				hasQuery  bool
+				gotBody   string
+			)
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				gotMethod = r.Method
+				gotPath = r.URL.Path
+				hasQuery = r.URL.Query().Has("versioning")
+				body, err := io.ReadAll(r.Body)
+				require.NoError(t, err)
+				gotBody = string(body)
+				w.WriteHeader(http.StatusOK)
+			}))
+			defer srv.Close()
+
+			c, _ := newVUTestClient(t, srv)
+			resp := c.PutBucketVersioning("test-bucket", status)
+			require.True(t, resp.Success)
+			require.Empty(t, resp.Error)
+			require.Equal(t, http.MethodPut, gotMethod)
+			require.Equal(t, "/test-bucket", gotPath)
+			require.True(t, hasQuery)
+			require.Contains(t, gotBody, "<Status>"+status+"</Status>")
+		})
+	}
+
+	t.Run("invalid status", func(t *testing.T) {
+		called := false
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			called = true
+			w.WriteHeader(http.StatusOK)
+		}))
+		defer srv.Close()
+
+		c, _ := newVUTestClient(t, srv)
+		resp := c.PutBucketVersioning("test-bucket", "Invalid")
+		require.False(t, resp.Success)
+		require.Contains(t, resp.Error, "invalid versioning status")
+		require.False(t, called)
+	})
+
+	t.Run("server error", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			http.Error(w, "boom", http.StatusInternalServerError)
+		}))
+		defer srv.Close()
+
+		c, _ := newVUTestClient(t, srv)
+		resp := c.PutBucketVersioning("test-bucket", "Enabled")
+		require.False(t, resp.Success)
+		require.NotEmpty(t, resp.Error)
+	})
+}

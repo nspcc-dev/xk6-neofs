@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/ecdsa"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/nspcc-dev/neo-go/pkg/crypto/keys"
@@ -12,17 +13,22 @@ import (
 	neofsecdsa "github.com/nspcc-dev/neofs-sdk-go/crypto/ecdsa"
 	"github.com/nspcc-dev/neofs-sdk-go/session/v2"
 	"github.com/nspcc-dev/neofs-sdk-go/user"
+	"github.com/nspcc-dev/neofs-sdk-go/version"
 	"go.k6.io/k6/js/modules"
 	"go.k6.io/k6/metrics"
 )
 
 // RootModule is the global module object type. It is instantiated once per test
 // run and will be used to create k6/x/neofs/native module instances for each VU.
-type RootModule struct{}
+type RootModule struct {
+	walletMu   sync.Mutex
+	walletKeys map[walletCacheKey]string
+}
 
 // Native represents an instance of the module for every VU.
 type Native struct {
 	vu      modules.VU
+	root    *RootModule
 	metrics *metricSet
 }
 
@@ -76,6 +82,7 @@ func init() {
 func (r *RootModule) NewModuleInstance(vu modules.VU) modules.Instance {
 	return &Native{
 		vu:      vu,
+		root:    r,
 		metrics: newMetricSet(vu.InitEnv().Registry),
 	}
 }
@@ -127,6 +134,11 @@ func (n *Native) Connect(endpoint, hexPrivateKey string, dialTimeout, streamTime
 		return nil, fmt.Errorf("dial endpoint: %w", err)
 	}
 
+	endpointInfo, err := cli.EndpointInfo(ctx, client.PrmEndpointInfo{})
+	if err != nil {
+		return nil, fmt.Errorf("get endpoint info: %w", err)
+	}
+
 	_, epoch, err := parseNetworkInfo(ctx, cli)
 	if err != nil {
 		return nil, fmt.Errorf("get network info: %w", err)
@@ -145,7 +157,7 @@ func (n *Native) Connect(endpoint, hexPrivateKey string, dialTimeout, streamTime
 		return nil, fmt.Errorf("invalid public session key: %w", err)
 	}
 
-	tok, err := newSessionToken(signer, key, time.Now())
+	tok, err := newSessionToken(signer, key, sessionTokenVersion(endpointInfo.LatestVersion()), time.Now())
 	if err != nil {
 		return nil, fmt.Errorf("session token: %w", err)
 	}
@@ -180,6 +192,17 @@ const (
 	sessionClockSkew = 30 * time.Second
 )
 
+// sessionTokenV1APIVersion is the first NeoFS API version that accepts V2
+// session token version 1.
+var sessionTokenV1APIVersion = version.New(2, 29)
+
+func sessionTokenVersion(nodeAPI version.Version) uint32 {
+	if nodeAPI.Compare(sessionTokenV1APIVersion) < 0 {
+		return 0
+	}
+	return session.TokenCurrentVersion
+}
+
 // newSessionToken issues the one session token a [Client] sends with all its
 // requests: it covers every operation of sessionVerbs in any container. Its
 // subject is the session key the node created, which lets the node sign the
@@ -188,9 +211,9 @@ const (
 // The token is the same for every request, so it is signed once here, not
 // once per request, and a node, which remembers the tokens it has checked,
 // verifies its signature once too.
-func newSessionToken(signer user.Signer, sessionKey neofsecdsa.PublicKey, now time.Time) (session.Token, error) {
+func newSessionToken(signer user.Signer, sessionKey neofsecdsa.PublicKey, tokenVersion uint32, now time.Time) (session.Token, error) {
 	var tok session.Token
-	tok.SetVersion(session.TokenCurrentVersion)
+	tok.SetVersion(tokenVersion)
 	tok.SetIat(now.Add(-sessionClockSkew))
 	tok.SetNbf(now.Add(-sessionClockSkew))
 	tok.SetExp(now.Add(sessionLifetime))
