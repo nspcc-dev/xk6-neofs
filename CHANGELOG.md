@@ -7,6 +7,7 @@ This document outlines major changes between releases.
 ### Added
 
 ### Fixed
+- V2 session token version compatibility with pre-0.59.0 NeoFS nodes (#194)
 
 ### Changed
 - Preset generation rewritten in k6 JS reusing datagen for unique object payloads, replacing Python preset scripts (#187)
