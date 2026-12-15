@@ -7,6 +7,7 @@ This document outlines major changes between releases.
 ### Added
 
 ### Fixed
+- gRPC HEAD, DELETE and LIST had no deadline and could hold a VU for the rest of a test; the stream timeout now bounds them, and the dial timeout the request that opens the session (#191)
 
 ### Changed
 

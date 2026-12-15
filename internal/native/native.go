@@ -86,6 +86,9 @@ func (n *Native) Exports() modules.Exports {
 	return modules.Exports{Default: n}
 }
 
+// defaultDialTimeout is what the SDK takes for a dial timeout of 0.
+const defaultDialTimeout = 5 * time.Second
+
 func (n *Native) Connect(endpoint, hexPrivateKey string, dialTimeout, streamTimeout int) (*Client, error) {
 	var (
 		cli *client.Client
@@ -102,19 +105,21 @@ func (n *Native) Connect(endpoint, hexPrivateKey string, dialTimeout, streamTime
 	}
 
 	var (
-		cancel  func()
 		ctx     = n.vu.Context()
 		prmInit client.PrmInit
 		signer  = user.NewAutoIDSignerRFC6979(pk.PrivateKey)
 	)
 
-	if dialTimeout > 0 {
-		ctx, cancel = context.WithTimeout(ctx, time.Duration(dialTimeout)*time.Second)
-		defer cancel()
+	connectTimeout := time.Duration(dialTimeout) * time.Second
+	if connectTimeout <= 0 {
+		connectTimeout = defaultDialTimeout
 	}
+	ctx, cancel := context.WithTimeout(ctx, connectTimeout)
+	defer cancel()
 
+	unaryTimeout := time.Duration(streamTimeout) * time.Second
 	if streamTimeout > 0 {
-		prmInit.SetStreamTimeout(time.Duration(streamTimeout) * time.Second)
+		prmInit.SetStreamTimeout(unaryTimeout)
 	}
 
 	cli, err = client.New(prmInit)
@@ -157,6 +162,8 @@ func (n *Native) Connect(endpoint, hexPrivateKey string, dialTimeout, streamTime
 		owner:   signer.UserID(),
 		tok:     tok,
 		cli:     cli,
+
+		unaryTimeout: unaryTimeout,
 	}, nil
 }
 
